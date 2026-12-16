@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Borrower Portal demo</title>
+<meta name="claude:search" content="A clickable demo of a borrower reporting portal. A borrower signs in with their email and a one-time code, sees only the loans tied to that email, checks which quarterly reports are still missing and uploads files against each item. Styled like a clean banking client portal with a navy header, progress bars and a checklist.">
+<style>
+@font-face{font-family:Aeonik;src:url(AeonikTAB-Regular.otf);font-weight:400}
+@font-face{font-family:Aeonik;src:url(AeonikTAB-Medium.otf);font-weight:500}
+@font-face{font-family:Tiempos;src:url(TiemposHeadline-RegularItalic.otf);font-style:italic}
+:root{color-scheme:light dark;--navy:#002A3A;--storm:#035052;--slate:#A3C7D2;--yel:#FED141;
+--bg:light-dark(#F2F4F7,#06222d);--ink:light-dark(#002A3A,#EEF4F6);--mut:light-dark(#4b6470,#a9c0c8);
+--card:light-dark(#fff,#0d3342);--line:light-dark(#d5dee3,#2a5262);--soft:light-dark(#e9f0f3,#123c4c);--ok:light-dark(#035052,#7fd3c3);--warn:light-dark(#8a5a00,#FED141)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Aeonik,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column}
+button,input{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.wrap{width:100%;max-width:1240px;margin:0 auto;padding:0 16px}
+.k{font:italic 20px/1.2 Tiempos,Georgia,serif;color:var(--storm)}
+:root[data-theme=dark] .k{color:var(--yel)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .k{color:var(--yel)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--navy);color:#fff}
+header .wrap{display:flex;align-items:center;gap:16px;min-height:60px;flex-wrap:wrap}
+header img{height:28px}
+header .name{font-weight:500;padding-left:16px;border-left:1px solid #33596a}
+header .who{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:14px;color:var(--slate)}
+header .who button{background:transparent;border:2px solid var(--slate);color:#fff;border-radius:999px;min-height:40px;padding:0 16px}
+.demo{background:var(--yel);color:var(--navy);font-size:13px}
+.demo .wrap{display:flex;align-items:center;gap:12px;min-height:36px;flex-wrap:wrap}
+.demo label{margin-left:auto;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:500}
+.demo input{width:18px;height:18px;accent-color:var(--navy)}
+</style>
+<header><div class="wrap"><img src="brandmark-white.svg" alt="Peachtree Group"><span class="name">Borrower Portal</span><div class="who" id="who"></div></div></header>
+<div class="demo"><div class="wrap"><span>Demo with sample borrowers, deals and files. Nothing is sent to SharePoint.</span><label><input type="checkbox" id="src"> Show where each piece comes from</label></div></div>
+
+<style>
+main{flex:1;padding:32px 0 48px}
+.tag{display:none;font-size:12px;font-weight:500;color:var(--navy);background:var(--slate);border-radius:6px;padding:2px 8px;margin:4px 0;width:fit-content}
+body.src .tag{display:inline-block}
+/* sign in */
+.login{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:32px;align-items:center;min-height:62vh}
+.login h1{font-weight:500;font-size:clamp(34px,5vw,52px);line-height:1.05;margin:8px 0 16px}
+.login p{font-size:17px;max-width:50ch;color:var(--mut)}
+.steps{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+.steps span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px}
+.steps b{color:var(--storm);margin-right:6px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px}
+.box h2{margin:0 0 6px;font-weight:500;font-size:24px}
+.box .m{color:var(--mut);font-size:14px;margin:0 0 20px}
+.f{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
+.in{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:10px;padding:0 14px;background:var(--bg);color:var(--ink);font-size:16px}
+.in:focus{border-color:var(--storm);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--yel) 60%,transparent)}
+.go{width:100%;min-height:48px;margin-top:14px;border:0;border-radius:999px;background:var(--navy);color:#fff;font-weight:500}
+:root[data-theme=dark] .go{background:var(--yel);color:var(--navy)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .go{background:var(--yel);color:var(--navy)}}
+.err{color:#b3261e;font-size:14px;margin:10px 0 0;min-height:1em}
+:root[data-theme=dark] .err{color:#ffb4ab}
+.try{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+.try button{display:block;width:100%;text-align:left;margin-top:6px;background:var(--soft);border:0;border-radius:8px;padding:10px 12px;color:var(--ink);font-size:14px;min-height:44px}
+.code{font-size:13px;color:var(--mut);background:var(--soft);border-radius:8px;padding:10px 12px;margin-bottom:14px}
+@media(max-width:820px){.login{grid-template-columns:minmax(0,1fr);min-height:0}}
+</style>
+<main><div class="wrap" id="app"></div></main>
+
+<style>
+/* home */
+.hi h1{font-weight:500;font-size:clamp(30px,4vw,44px);line-height:1.05;margin:6px 0 8px}
+.hi p{color:var(--mut);margin:0 0 24px;max-width:70ch}
+.sum{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:28px}
+.sum div{background:var(--navy);color:#fff;border-radius:14px;padding:14px 20px;min-width:150px}
+.sum b{display:block;font-size:30px;font-weight:500;line-height:1.1}
+.sum div:first-child b{color:var(--yel)}
+.sum span{font-size:13px;color:var(--slate)}
+.deals{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:16px}
+.deal{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;text-align:left;color:var(--ink);display:flex;flex-direction:column;gap:10px;transition:transform .15s,border-color .15s}
+.deal:hover{transform:translateY(-2px);border-color:var(--storm)}
+.deal h3{margin:0;font-size:20px;font-weight:500;line-height:1.2}
+.meta{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.bar{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--storm);border-radius:5px;transition:width .5s}
+.row2{display:flex;justify-content:space-between;gap:12px;font-size:14px;flex-wrap:wrap}
+.miss{color:var(--warn);font-weight:500}
+.done{color:var(--ok);font-weight:500}
+.open{margin-top:auto;font-weight:500;color:var(--storm)}
+:root[data-theme=dark] .open{color:var(--yel)}
+</style>
+
+<style>
+/* deal */
+.back{background:none;border:0;color:var(--storm);font-weight:500;padding:0;min-height:44px}
+:root[data-theme=dark] .back{color:var(--yel)}
+.dh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end;margin-bottom:24px}
+.dh h1{font-weight:500;font-size:clamp(28px,4vw,42px);line-height:1.05;margin:4px 0 10px}
+.ring{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--storm) calc(var(--p)*1%),var(--soft) 0);transition:--p .5s}
+.ring div{width:92px;height:92px;border-radius:50%;background:var(--bg);display:grid;place-items:center;text-align:center;line-height:1.1}
+.ring b{font-size:26px;font-weight:500}.ring span{font-size:12px;color:var(--mut)}
+.sched{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}
+.sched span{font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.sched span.now{background:var(--yel);border-color:var(--yel);color:var(--navy);font-weight:500}
+.list{display:flex;flex-direction:column;gap:12px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center}
+.item.drag{border-color:var(--storm);border-style:dashed;background:var(--soft)}
+.item h3{margin:0;font-size:17px;font-weight:500}
+.item p{margin:2px 0 0;color:var(--mut);font-size:14px}
+.st{display:inline-block;font-size:12px;font-weight:500;border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:2px}
+.st.m{background:color-mix(in srgb,var(--yel) 70%,transparent);color:var(--navy)}
+.st.r{background:var(--storm);color:#fff}
+.st.v{background:var(--slate);color:var(--navy)}
+.up{min-height:44px;border-radius:999px;border:2px solid var(--navy);background:var(--navy);color:#fff;font-weight:500;padding:0 18px;white-space:nowrap}
+.up.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+:root[data-theme=dark] .up{background:var(--yel);border-color:var(--yel);color:var(--navy)}
+:root[data-theme=dark] .up.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .up{background:var(--yel);border-color:var(--yel);color:var(--navy)}:root:not([data-theme=light]) .up.ghost{background:transparent;color:var(--ink);border-color:var(--line)}}
+.files{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.files span{font-size:13px;background:var(--soft);border-radius:8px;padding:4px 10px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--mut);margin-top:12px}
+.drop.drag{border-color:var(--storm);background:var(--soft)}
+.drop button{margin-top:10px}
+.help{margin-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.help div{background:var(--navy);color:#fff;border-radius:14px;padding:18px 20px;font-size:14px}
+.help b{display:block;color:var(--yel);font-weight:500;margin-bottom:4px;font-size:15px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;border-radius:12px;padding:12px 18px;font-size:14px;box-shadow:0 8px 24px #0004;max-width:min(92vw,520px);z-index:9}
+@media(max-width:640px){.item{grid-template-columns:minmax(0,1fr)}.dh{grid-template-columns:minmax(0,1fr)}.ring{width:96px;height:96px}.ring div{width:72px;height:72px}}
+</style>
+<div id="toast" class="toast" hidden role="status"></div>
+
+<script>
+{
+// ---------- Sample data (stands in for the SharePoint lists) ----------
+const CONTACTS={ // Borrower Contact Data
+ 'jordan.ellis@tributedev.com':{name:'Jordan Ellis',deals:['25051NFB','24113PCF']},
+ 'maria.chen@harborpointhotels.com':{name:'Maria Chen',deals:['24113PCF']}
+};
+const SCHED=[['Requested','Oct 20'],['Reminder 1','Oct 27'],['Reminder 2','Nov 3'],['Final reminder','Nov 10']];
+const DEALS={ // Deal Tracker + Deal Tracker Detail
+ '25051NFB':{name:'Tribute - Gatlinburg, TN',cat:'Construction',fund:'Non-Fund',period:'Q3 2026',items:[
+  ['Balance Sheet','9/30/2026','r',['BS Sept.pdf']],
+  ['Leasing Report','September leasing report, if applicable','m',[]],
+  ['Guarantor PFS','Latest personal financial statement','m',[]],
+  ['Tax Returns - Guarantors','2025 returns','r',['Guarantor TR 2025.pdf']],
+  ['Quarterly Property Performance Update','Brief update on construction progress and schedule','m',[]]]},
+ '24113PCF':{name:'Harbor Point Hotel - Savannah, GA',cat:'Hotel',fund:'PCFIV',period:'Q3 2026',items:[
+  ['Balance Sheet','9/30/2026','m',[]],
+  ['AP/AR Aging','September','r',['AR aging Sep.xlsx']],
+  ['Budget','2027 Budget','m',[]],
+  ['Quarterly Property Performance Update','Brief update on occupancy, ADR and RevPAR','m',[]]]}
+};
+// ----------------------------------------------------------------------
+const $=id=>document.getElementById(id),app=$('app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={view:'login',email:'',stage:1,deal:null,up:{}};
+const items=id=>DEALS[id].items.map((x,i)=>{const k=id+':'+i,u=S.up[k];return{i,t:x[0],d:x[1],s:u?u.s:x[2],f:x[3].concat(u?u.f:[])}});
+const count=id=>{const a=items(id);return{n:a.length,r:a.filter(x=>x.s=='r').length,v:a.filter(x=>x.s=='v').length}};
+const tag=t=>`<span class="tag">${esc(t)}</span>`;
+let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3200)};
+
+function who(){
+ const c=CONTACTS[S.email];
+ $('who').innerHTML=S.view=='login'?'':`<span>${esc(S.email)}</span><button id="out">Sign out</button>`;
+ if($('out'))$('out').onclick=()=>{S={view:'login',email:'',stage:1,deal:null,up:S.up};draw()};
+}
+
+function login(){
+ app.innerHTML=`<section class="login"><div><div class="k">Peachtree Credit Asset Management</div><h1>Your quarterly reporting, in one place</h1><p>Sign in with the email we have on file. You'll see each of your loans, what's still needed this quarter, and you can upload straight to the right spot.</p>
+ <div class="steps"><span><b>1</b>Sign in with a code</span><span><b>2</b>See what's missing</span><span><b>3</b>Upload</span></div></div>
+ <form class="box" id="lf" novalidate>${S.stage==1?`<h2>Sign in</h2><p class="m">No password. We'll email you a 6-digit code.</p>
+ <label class="f" for="em">Email</label><input class="in" id="em" type="email" autocomplete="email" value="${esc(S.email)}" placeholder="name@company.com">
+ <button class="go">Send code</button>${tag('Login: Microsoft Entra External ID, email one-time code')}<p class="err" id="er"></p>
+ <div class="try">Sample borrowers for the demo:${Object.keys(CONTACTS).map(e=>`<button type="button" data-e="${esc(e)}">${esc(e)} · ${CONTACTS[e].deals.length} loan${CONTACTS[e].deals.length>1?'s':''}</button>`).join('')}</div>`
+ :`<h2>Check your email</h2><p class="m">We sent a code to ${esc(S.email)}.</p><div class="code">Demo: any 6 digits work.</div>
+ <label class="f" for="cd">6-digit code</label><input class="in" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+ <button class="go">Sign in</button><p class="err" id="er"></p><button type="button" class="back" id="ch">Use a different email</button>`}</form></section>`;
+ const f=$('lf');
+ f.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{$('em').value=b.dataset.e;$('em').focus()});
+ if($('ch'))$('ch').onclick=()=>{S.stage=1;draw()};
+ f.onsubmit=e=>{e.preventDefault();
+  if(S.stage==1){const v=$('em').value.trim().toLowerCase();
+   if(!/^\S+@\S+\.\S+$/.test(v)){$('er').textContent='Enter a valid email address.';return}
+   S.email=v;S.stage=2;draw();$('cd').focus();
+  }else{const v=$('cd').value.trim();
+   if(!/^\d{6}$/.test(v)){$('er').textContent='Enter the 6-digit code.';return}
+   S.view='home';S.stage=1;draw();}
+ };
+}
+
+function home(){
+ const c=CONTACTS[S.email];
+ if(!c){app.innerHTML=`<section class="hi"><div class="k">Signed in</div><h1>We couldn't find a loan for this email</h1><p>${esc(S.email)} isn't listed as a contact on any loan. If you think it should be, ask your Peachtree credit team to add it.</p>${tag('Checked against Borrower Contact Data: no match, so nothing is shown')}</section>`;return}
+ const ids=c.deals,t=ids.reduce((a,id)=>{const k=count(id);a.n+=k.n;a.r+=k.r;a.v+=k.v;return a},{n:0,r:0,v:0}),miss=t.n-t.r-t.v;
+ app.innerHTML=`<section class="hi"><div class="k">Q3 2026 reporting</div><h1>Welcome back, ${esc(c.name.split(' ')[0])}</h1>
+ <p>${miss?`You have ${miss} item${miss>1?'s':''} left across ${ids.length} loan${ids.length>1?'s':''}. The final reminder went out Nov 10.`:'Everything is in for this quarter. Thank you.'}</p>${tag('Loans matched by your email in Borrower Contact Data')}
+ <div class="sum"><div><b>${miss}</b><span>Still needed</span></div><div><b>${t.v}</b><span>Being reviewed</span></div><div><b>${t.r}</b><span>Received</span></div></div>
+ <div class="deals">${ids.map(id=>{const d=DEALS[id],k=count(id),m=k.n-k.r-k.v;return`<button class="deal" data-d="${id}"><div class="meta"><span>Loan ${id}</span><span>${esc(d.fund)}</span><span>${esc(d.cat)}</span></div><h3>${esc(d.name)}</h3>${tag('Deal Tracker')}
+ <div class="bar"><i style="width:${Math.round((k.r+k.v)/k.n*100)}%"></i></div><div class="row2"><span>${k.r+k.v} of ${k.n} submitted</span>${m?`<span class="miss">${m} missing</span>`:'<span class="done">All in</span>'}</div><span class="open">Open loan →</span></button>`}).join('')}</div></section>`;
+ app.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{S.view='deal';S.deal=b.dataset.d;draw();scrollTo(0,0)});
+}
+
+function deal(){
+ const id=S.deal,d=DEALS[id],a=items(id),k=count(id),p=Math.round((k.r+k.v)/k.n*100),nowI=3;
+ app.innerHTML=`<button class="back" id="bk">← All loans</button>
+ <section class="dh"><div><div class="k">${esc(d.period)} reporting</div><h1>${esc(d.name)}</h1><div class="meta"><span>Loan ${id}</span><span>${esc(d.fund)}</span><span>${esc(d.cat)}</span><span>Period ending 9/30/2026</span></div>${tag('Deal Tracker: name, Loan ID, fund, category')}</div>
+ <div class="ring" style="--p:${p}"><div><span><b>${k.r+k.v}/${k.n}</b><br>submitted</span></div></div></section>
+ <div class="sched">${SCHED.map((x,i)=>`<span class="${i==nowI?'now':''}">${x[0]} · ${x[1]}</span>`).join('')}</div>${tag('Deal Tracker: request and follow-up dates')}
+ <div class="list">${a.map(x=>`<div class="item" data-i="${x.i}"><div><h3>${esc(x.t)}${x.s=='r'?'<span class="st r">Received</span>':x.s=='v'?'<span class="st v">Being reviewed</span>':'<span class="st m">Needed</span>'}</h3><p>${esc(x.d)}</p>${tag('Deal Tracker Detail line: wording from the Notification Matrix')}</div>
+ <button class="up${x.s=='m'?'':' ghost'}" data-u="${x.i}">${x.s=='m'?'Upload':'Add another file'}</button>${x.f.length?`<div class="files">${x.f.map(n=>`<span>${esc(n)}</span>`).join('')}</div>`:''}</div>`).join('')}</div>
+ <div class="drop" id="dz">Something else to send? Drop it here and our team will file it.<br><button class="up ghost" data-u="x">Choose a file</button>${tag('Saved into your loan folder in the Borrower Access Portal library')}</div>
+ <div class="help"><div><b>Where do files go?</b>Straight into your loan's folder at Peachtree. Only you and our credit team can see them.</div><div><b>What happens next?</b>We check each file and mark it received, usually the same day.</div><div><b>Need a hand?</b>Reply to any of our reporting emails and your credit team will help.</div></div>
+ <input type="file" id="fi" multiple hidden>`;
+ $('bk').onclick=()=>{S.view='home';draw()};
+ let target=null;const fi=$('fi');
+ app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{target=b.dataset.u;fi.value='';fi.click()});
+ fi.onchange=()=>fi.files.length&&add(target,[...fi.files]);
+ const dz=(el,t)=>{el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drag')});el.addEventListener('dragleave',()=>el.classList.remove('drag'));el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drag');e.dataTransfer.files.length&&add(t,[...e.dataTransfer.files])})};
+ app.querySelectorAll('.item').forEach(el=>dz(el,el.dataset.i));dz($('dz'),'x');
+}
+
+function add(t,files){
+ const names=files.map(f=>f.name);
+ if(t=='x'){toast(`Uploaded ${names.join(', ')}. Our team will file it.`);return}
+ const k=S.deal+':'+t,cur=S.up[k]||{s:null,f:[]},base=DEALS[S.deal].items[t];
+ cur.f=cur.f.concat(names);if((cur.s||base[2])!='r')cur.s='v';S.up[k]=cur;draw();
+ toast(`Uploaded ${names.join(', ')} for ${base[0]}. We're checking it now.`);
+ if(cur.s=='v')setTimeout(()=>{cur.s='r';if(S.view=='deal')draw();toast(`${base[0]} marked received.`)},4500);
+}
+
+function draw(){who();({login,home,deal})[S.view]();window.claude?.hot?.snapshot?.(()=>S)}
+$('src').onchange=e=>document.body.classList.toggle('src',e.target.checked);
+const start=d=>{if(d&&d.view)S=d;draw()};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
