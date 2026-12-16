@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Borrower Portal demo</title>
+<title>Peachtree Borrower Portal</title>
 <meta name="claude:search" content="A clickable demo of a borrower reporting portal. A borrower signs in with their email and a one-time code, sees only the loans tied to that email, checks which quarterly reports are still missing and uploads files against each item. Styled like a clean banking client portal with a navy header, progress bars and a checklist.">
 <style>
 @font-face{font-family:Aeonik;src:url(AeonikTAB-Regular.otf);font-weight:400}
@@ -137,13 +137,12 @@ body.src .tag{display:inline-block}
 <script>
 {
 // =====================================================================
-// SETTINGS. When this page is opened through the "Borrower Portal" flow link,
-// it talks to that same flow automatically. Anywhere else it runs in demo mode.
-// To point a copy elsewhere at the live flow, paste the flow's HTTP URL here.
-const API_URL='';
+// SETTINGS. API_URL is the HTTP link of the "Borrower Portal - API" flow.
+// Opened through the "Borrower Portal - Page" flow link, the page is live; anywhere else it runs in demo mode.
+const API_URL='https://defaultd5edf661b62646e685531931d3cb01.37.environment.api.powerplatform.com/powerautomate/automations/direct/cu/17/workflows/aef6e1e3e6b34e6c9fc5a7ea1088300f/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=3z-M-U1tjkDzi2CAdZps7Q5fX2nJZxWfFtv9QONyHKY';
 const MAX_MB=20;
 // =====================================================================
-const API=API_URL||(/powerplatform\.com|logic\.azure\.com/.test(location.host)?location.href:'');
+const API=/powerplatform\.com|logic\.azure\.com/.test(location.host)?API_URL:'';
 const LIVE=!!API;
 
 // ---------- Demo data (same shape the "Get my deals" flow returns) ----------

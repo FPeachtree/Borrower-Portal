@@ -124,7 +124,7 @@ owns_yes = {
     "U_Path": compose("@if(greater(length(coalesce(body('U_Folder')?['value'],createArray())),0),replace(first(body('U_Folder')?['value'])?['ServerRelativeUrl'],'/sites/BorrowerAccessPortal',''),concat('/Shared Documents/',body('U_Deal')?['Fund'],'/',body('U_Deal')?['LoanID'],'-',body('U_Deal')?['Title']))", {"U_Folder": ["Succeeded", "Failed"]}),
     "U_Name": compose("@{concat(formatDateTime(utcNow(),'yyyy-MM-dd HHmm'),' - '," + nm + ")}", {"U_Path": ok}),
     "U_Create": {"type": "OpenApiConnection", "inputs": {"host": {"connectionName": "shared_sharepointonline", "operationId": "CreateFile", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"}, "parameters": {
-        "dataset": BAP, "folderPath": "@outputs('U_Path')", "name": "@outputs('U_Name')", "body": "@base64ToBinary(string(outputs('Req')?['contentBase64']))"}, "authentication": "@parameters('$authentication')"}, "runAfter": {"U_Name": ok}, "runtimeConfiguration": {"contentTransfer": {"transferMode": "Chunked"}}},
+        "dataset": BAP, "folderPath": "@outputs('U_Path')", "name": "@outputs('U_Name')", "body": "@base64ToBinary(string(outputs('Req')?['contentBase64']))"}, "authentication": "@parameters('$authentication')"}, "runAfter": {"U_Name": ok}},
     "U_Ok": resp(200, {"ok": True}, {"U_Create": ok}),
 }
 upload_yes = {
