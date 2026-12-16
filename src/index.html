@@ -39,8 +39,8 @@ header .who button{background:transparent;border:2px solid var(--slate);color:#f
 .demo label{margin-left:auto;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:500}
 .demo input{width:18px;height:18px;accent-color:var(--navy)}
 </style>
-<header><div class="wrap"><img src="brandmark-white.svg" alt="Peachtree Group"><span class="name">Borrower Portal</span><div class="who" id="who"></div></div></header>
-<div class="demo"><div class="wrap"><span>Demo with sample borrowers, deals and files. Nothing is sent to SharePoint.</span><label><input type="checkbox" id="src"> Show where each piece comes from</label></div></div>
+<header><div class="wrap"><img src="brandmark-white.svg" alt="Peachtree Group" onerror="this.outerHTML='<b style=&quot;font-size:18px;letter-spacing:.02em&quot;>Peachtree Group</b>'"><span class="name">Borrower Portal</span><div class="who" id="who"></div></div></header>
+<div class="demo" id="demobar"><div class="wrap"><span>Demo mode: sample borrowers, deals and files. Nothing is sent to SharePoint.</span><label><input type="checkbox" id="src"> Show where each piece comes from</label></div></div>
 
 <style>
 main{flex:1;padding:32px 0 48px}
@@ -128,6 +128,7 @@ body.src .tag{display:inline-block}
 .help{margin-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
 .help div{background:var(--navy);color:#fff;border-radius:14px;padding:18px 20px;font-size:14px}
 .help b{display:block;color:var(--yel);font-weight:500;margin-bottom:4px;font-size:15px}
+.busy{opacity:.6;pointer-events:none}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;border-radius:12px;padding:12px 18px;font-size:14px;box-shadow:0 8px 24px #0004;max-width:min(92vw,520px);z-index:9}
 @media(max-width:640px){.item{grid-template-columns:minmax(0,1fr)}.dh{grid-template-columns:minmax(0,1fr)}.ring{width:96px;height:96px}.ring div{width:72px;height:72px}}
 </style>
@@ -135,38 +136,73 @@ body.src .tag{display:inline-block}
 
 <script>
 {
-// ---------- Sample data (stands in for the SharePoint lists) ----------
-const CONTACTS={ // Borrower Contact Data
- 'jordan.ellis@tributedev.com':{name:'Jordan Ellis',deals:['25051NFB','24113PCF']},
- 'maria.chen@harborpointhotels.com':{name:'Maria Chen',deals:['24113PCF']}
-};
-const SCHED=[['Requested','Oct 20'],['Reminder 1','Oct 27'],['Reminder 2','Nov 3'],['Final reminder','Nov 10']];
-const DEALS={ // Deal Tracker + Deal Tracker Detail
- '25051NFB':{name:'Tribute - Gatlinburg, TN',cat:'Construction',fund:'Non-Fund',period:'Q3 2026',items:[
-  ['Balance Sheet','9/30/2026','r',['BS Sept.pdf']],
-  ['Leasing Report','September leasing report, if applicable','m',[]],
-  ['Guarantor PFS','Latest personal financial statement','m',[]],
-  ['Tax Returns - Guarantors','2025 returns','r',['Guarantor TR 2025.pdf']],
-  ['Quarterly Property Performance Update','Brief update on construction progress and schedule','m',[]]]},
- '24113PCF':{name:'Harbor Point Hotel - Savannah, GA',cat:'Hotel',fund:'PCFIV',period:'Q3 2026',items:[
-  ['Balance Sheet','9/30/2026','m',[]],
-  ['AP/AR Aging','September','r',['AR aging Sep.xlsx']],
-  ['Budget','2027 Budget','m',[]],
-  ['Quarterly Property Performance Update','Brief update on occupancy, ADR and RevPAR','m',[]]]}
-};
-// ----------------------------------------------------------------------
-const $=id=>document.getElementById(id),app=$('app');
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={view:'login',email:'',stage:1,deal:null,up:{}};
-const items=id=>DEALS[id].items.map((x,i)=>{const k=id+':'+i,u=S.up[k];return{i,t:x[0],d:x[1],s:u?u.s:x[2],f:x[3].concat(u?u.f:[])}});
-const count=id=>{const a=items(id);return{n:a.length,r:a.filter(x=>x.s=='r').length,v:a.filter(x=>x.s=='v').length}};
-const tag=t=>`<span class="tag">${esc(t)}</span>`;
-let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3200)};
+// =====================================================================
+// SETTINGS. When this page is opened through the "Borrower Portal" flow link,
+// it talks to that same flow automatically. Anywhere else it runs in demo mode.
+// To point a copy elsewhere at the live flow, paste the flow's HTTP URL here.
+const API_URL='';
+const MAX_MB=20;
+// =====================================================================
+const API=API_URL||(/powerplatform\.com|logic\.azure\.com/.test(location.host)?location.href:'');
+const LIVE=!!API;
 
+// ---------- Demo data (same shape the "Get my deals" flow returns) ----------
+const DEMO_CONTACTS={'jordan.ellis@tributedev.com':'Jordan Ellis','maria.chen@harborpointhotels.com':'Maria Chen'};
+const SCHED=[{label:'Requested',date:'Oct 20'},{label:'Reminder 1',date:'Oct 27'},{label:'Reminder 2',date:'Nov 3'},{label:'Final reminder',date:'Nov 10'}];
+const DEMO_DEALS=[
+ {id:'25051NFB',name:'Tribute - Gatlinburg, TN',category:'Construction',fund:'Non-Fund',period:'Q3 2026',periodEnd:'9/30/2026',schedule:SCHED,contacts:['jordan.ellis@tributedev.com'],items:[
+  {id:'1',title:'Balance Sheet',desc:'9/30/2026',status:'received',files:['BS Sept.pdf']},
+  {id:'2',title:'Leasing Report',desc:'September leasing report, if applicable',status:'needed',files:[]},
+  {id:'3',title:'Guarantor PFS',desc:'Latest personal financial statement',status:'needed',files:[]},
+  {id:'4',title:'Tax Returns - Guarantors',desc:'2025 returns',status:'received',files:['Guarantor TR 2025.pdf']},
+  {id:'5',title:'Quarterly Property Performance Update',desc:'Brief update on construction progress and schedule',status:'needed',files:[]}]},
+ {id:'24113PCF',name:'Harbor Point Hotel - Savannah, GA',category:'Hotel',fund:'PCFIV',period:'Q3 2026',periodEnd:'9/30/2026',schedule:SCHED,contacts:['jordan.ellis@tributedev.com','maria.chen@harborpointhotels.com'],items:[
+  {id:'6',title:'Balance Sheet',desc:'9/30/2026',status:'needed',files:[]},
+  {id:'7',title:'AP/AR Aging',desc:'September',status:'received',files:['AR aging Sep.xlsx']},
+  {id:'8',title:'Budget',desc:'2027 Budget',status:'needed',files:[]},
+  {id:'9',title:'Quarterly Property Performance Update',desc:'Brief update on occupancy, ADR and RevPAR',status:'needed',files:[]}]}
+];
+
+// ---------- Talking to Power Automate ----------
+// Sent as text/plain so the browser makes a simple request (no CORS preflight).
+async function call(name,body){
+ if(!LIVE)return demo(name,body);
+ const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:name,...body})});
+ let j={};try{j=await r.json()}catch(e){}
+ if(!r.ok||j.ok===false)throw new Error(j.error||'Something went wrong. Please try again.');
+ return j;
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function demo(name,b){
+ await wait(350);
+ if(name=='sendCode')return{ok:true};
+ if(name=='verify'){if(!/^\d{6}$/.test(b.code))throw new Error('That code didn’t work. Check the email and try again.');return{ok:true,token:'demo:'+b.email,name:DEMO_CONTACTS[b.email]||''}}
+ const email=String(b.token).slice(5);
+ if(name=='deals')return{ok:true,name:DEMO_CONTACTS[email]||'',deals:DEMO_DEALS.filter(d=>d.contacts.includes(email))};
+ if(name=='upload'){const d=DEMO_DEALS.find(x=>x.id==b.dealId),it=d&&d.items.find(x=>x.id==b.itemId);if(it){it.files.push(b.fileName);if(it.status!='received'){it.status='review';setTimeout(()=>{it.status='received';if(S.view=='deal')load(true).then(()=>toast(it.title+' marked received.'))},4500)}}return{ok:true}}
+}
+// ---------------------------------------------------------------------
+const $=id=>document.getElementById(id),app=$('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(){try{return JSON.parse(sessionStorage.getItem('bp')||'null')}catch(e){return null}},set(v){try{v?sessionStorage.setItem('bp',JSON.stringify(v)):sessionStorage.removeItem('bp')}catch(e){}}};
+let S={view:'login',stage:1,email:'',token:'',name:'',deals:[],deal:null};const UP=new Set();
+const tag=t=>`<span class="tag">${esc(t)}</span>`;
+let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3600)};
+const st=(d,x)=>x.status=='needed'&&UP.has(d.id+':'+x.id)?'review':x.status;
+const cnt=d=>{const a=d.items.map(x=>({status:st(d,x)}));return{n:a.length,r:a.filter(x=>x.status=='received').length,v:a.filter(x=>x.status=='review').length}};
+if(LIVE)$('demobar').querySelector('span').textContent='Peachtree Credit Asset Management · secure borrower portal';
+
+function signOut(){store.set(null);S={view:'login',stage:1,email:'',token:'',name:'',deals:[],deal:null};draw()}
 function who(){
- const c=CONTACTS[S.email];
  $('who').innerHTML=S.view=='login'?'':`<span>${esc(S.email)}</span><button id="out">Sign out</button>`;
- if($('out'))$('out').onclick=()=>{S={view:'login',email:'',stage:1,deal:null,up:S.up};draw()};
+ if($('out'))$('out').onclick=signOut;
+}
+const LBL=['Requested','Reminder 1','Reminder 2','Final reminder'];
+function norm(j){const ds=j.deals||[];if(!j.items)return ds;
+ return ds.map(d=>({...d,schedule:[d.d0,d.d1,d.d2,d.d3].map((x,i)=>({label:LBL[i],date:x})).filter(x=>x.date),items:j.items.filter(i=>i.rid==d.id).map(i=>({...i,files:[]}))}))}
+async function load(quiet){
+ try{const j=await call('deals',{token:S.token});S.deals=norm(j);if(j.name)S.name=j.name;draw()}
+ catch(e){if(!quiet){store.set(null);S.view='login';S.stage=1;draw();$('er').textContent='Your session ended. Please sign in again.'}}
 }
 
 function login(){
@@ -174,68 +210,75 @@ function login(){
  <div class="steps"><span><b>1</b>Sign in with a code</span><span><b>2</b>See what's missing</span><span><b>3</b>Upload</span></div></div>
  <form class="box" id="lf" novalidate>${S.stage==1?`<h2>Sign in</h2><p class="m">No password. We'll email you a 6-digit code.</p>
  <label class="f" for="em">Email</label><input class="in" id="em" type="email" autocomplete="email" value="${esc(S.email)}" placeholder="name@company.com">
- <button class="go">Send code</button>${tag('Login: Microsoft Entra External ID, email one-time code')}<p class="err" id="er"></p>
- <div class="try">Sample borrowers for the demo:${Object.keys(CONTACTS).map(e=>`<button type="button" data-e="${esc(e)}">${esc(e)} · ${CONTACTS[e].deals.length} loan${CONTACTS[e].deals.length>1?'s':''}</button>`).join('')}</div>`
- :`<h2>Check your email</h2><p class="m">We sent a code to ${esc(S.email)}.</p><div class="code">Demo: any 6 digits work.</div>
+ <button class="go">Send code</button>${tag('Flow: Portal - Send code (checks Borrower Contact Data, emails a code)')}<p class="err" id="er"></p>
+ ${LIVE?'':`<div class="try">Sample borrowers for the demo:${Object.keys(DEMO_CONTACTS).map(e=>`<button type="button" data-e="${esc(e)}">${esc(e)}</button>`).join('')}</div>`}`
+ :`<h2>Check your email</h2><p class="m">If ${esc(S.email)} is on file, a code is on its way. It expires in 10 minutes.</p>${LIVE?'':'<div class="code">Demo: any 6 digits work.</div>'}
  <label class="f" for="cd">6-digit code</label><input class="in" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
- <button class="go">Sign in</button><p class="err" id="er"></p><button type="button" class="back" id="ch">Use a different email</button>`}</form></section>`;
+ <button class="go">Sign in</button>${tag('Flow: Portal - Verify code (returns a session that lasts 8 hours)')}<p class="err" id="er"></p><button type="button" class="back" id="ch">Use a different email</button>`}</form></section>`;
  const f=$('lf');
  f.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{$('em').value=b.dataset.e;$('em').focus()});
  if($('ch'))$('ch').onclick=()=>{S.stage=1;draw()};
- f.onsubmit=e=>{e.preventDefault();
-  if(S.stage==1){const v=$('em').value.trim().toLowerCase();
-   if(!/^\S+@\S+\.\S+$/.test(v)){$('er').textContent='Enter a valid email address.';return}
-   S.email=v;S.stage=2;draw();$('cd').focus();
-  }else{const v=$('cd').value.trim();
-   if(!/^\d{6}$/.test(v)){$('er').textContent='Enter the 6-digit code.';return}
-   S.view='home';S.stage=1;draw();}
+ f.onsubmit=async e=>{e.preventDefault();const er=$('er');er.textContent='';
+  try{f.classList.add('busy');
+   if(S.stage==1){const v=$('em').value.trim().toLowerCase();
+    if(!/^\S+@\S+\.\S+$/.test(v)){er.textContent='Enter a valid email address.';return}
+    await call('sendCode',{email:v});S.email=v;S.stage=2;draw();$('cd').focus();
+   }else{const v=$('cd').value.trim();
+    if(!/^\d{6}$/.test(v)){er.textContent='Enter the 6-digit code.';return}
+    const j=await call('verify',{email:S.email,code:v});S.token=j.token;S.name=j.name||'';store.set({email:S.email,token:S.token,name:S.name});S.view='home';S.stage=1;await load();}
+  }catch(x){er.textContent=x.message}finally{f.classList.remove('busy')}
  };
 }
 
 function home(){
- const c=CONTACTS[S.email];
- if(!c){app.innerHTML=`<section class="hi"><div class="k">Signed in</div><h1>We couldn't find a loan for this email</h1><p>${esc(S.email)} isn't listed as a contact on any loan. If you think it should be, ask your Peachtree credit team to add it.</p>${tag('Checked against Borrower Contact Data: no match, so nothing is shown')}</section>`;return}
- const ids=c.deals,t=ids.reduce((a,id)=>{const k=count(id);a.n+=k.n;a.r+=k.r;a.v+=k.v;return a},{n:0,r:0,v:0}),miss=t.n-t.r-t.v;
- app.innerHTML=`<section class="hi"><div class="k">Q3 2026 reporting</div><h1>Welcome back, ${esc(c.name.split(' ')[0])}</h1>
- <p>${miss?`You have ${miss} item${miss>1?'s':''} left across ${ids.length} loan${ids.length>1?'s':''}. The final reminder went out Nov 10.`:'Everything is in for this quarter. Thank you.'}</p>${tag('Loans matched by your email in Borrower Contact Data')}
+ const ds=S.deals;
+ if(!ds.length){app.innerHTML=`<section class="hi"><div class="k">Signed in</div><h1>No open reporting for this email</h1><p>${esc(S.email)} isn't listed as a contact on an open loan right now. If you think it should be, reply to any of our reporting emails and we'll sort it out.</p>${tag('Checked against Borrower Contact Data: no match, so nothing is shown')}</section>`;return}
+ const t=ds.reduce((a,d)=>{const k=cnt(d);a.n+=k.n;a.r+=k.r;a.v+=k.v;return a},{n:0,r:0,v:0}),miss=t.n-t.r-t.v,first=(S.name||'').split(' ')[0];
+ app.innerHTML=`<section class="hi"><div class="k">${esc(ds[0].period)} reporting</div><h1>Welcome back${first?', '+esc(first):''}</h1>
+ <p>${miss?`You have ${miss} item${miss>1?'s':''} left across ${ds.length} loan${ds.length>1?'s':''}.`:'Everything is in for this quarter. Thank you.'}</p>${tag('Flow: Portal - Get my deals (loans where your email is a contact)')}
  <div class="sum"><div><b>${miss}</b><span>Still needed</span></div><div><b>${t.v}</b><span>Being reviewed</span></div><div><b>${t.r}</b><span>Received</span></div></div>
- <div class="deals">${ids.map(id=>{const d=DEALS[id],k=count(id),m=k.n-k.r-k.v;return`<button class="deal" data-d="${id}"><div class="meta"><span>Loan ${id}</span><span>${esc(d.fund)}</span><span>${esc(d.cat)}</span></div><h3>${esc(d.name)}</h3>${tag('Deal Tracker')}
- <div class="bar"><i style="width:${Math.round((k.r+k.v)/k.n*100)}%"></i></div><div class="row2"><span>${k.r+k.v} of ${k.n} submitted</span>${m?`<span class="miss">${m} missing</span>`:'<span class="done">All in</span>'}</div><span class="open">Open loan →</span></button>`}).join('')}</div></section>`;
+ <div class="deals">${ds.map(d=>{const k=cnt(d),m=k.n-k.r-k.v;return`<button class="deal" data-d="${esc(d.id)}"><div class="meta"><span>Loan ${esc(d.loanId||d.id)}</span><span>${esc(d.fund)}</span><span>${esc(d.category)}</span></div><h3>${esc(d.name)}</h3>${tag('Deal Tracker')}
+ <div class="bar"><i style="width:${k.n?Math.round((k.r+k.v)/k.n*100):0}%"></i></div><div class="row2"><span>${k.r+k.v} of ${k.n} submitted</span>${m?`<span class="miss">${m} missing</span>`:'<span class="done">All in</span>'}</div><span class="open">Open loan →</span></button>`}).join('')}</div></section>`;
  app.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{S.view='deal';S.deal=b.dataset.d;draw();scrollTo(0,0)});
 }
 
 function deal(){
- const id=S.deal,d=DEALS[id],a=items(id),k=count(id),p=Math.round((k.r+k.v)/k.n*100),nowI=3;
+ const d=S.deals.find(x=>x.id==S.deal);if(!d){S.view='home';return home()}
+ const k=cnt(d),p=k.n?Math.round((k.r+k.v)/k.n*100):0,sc=d.schedule||[];
  app.innerHTML=`<button class="back" id="bk">← All loans</button>
- <section class="dh"><div><div class="k">${esc(d.period)} reporting</div><h1>${esc(d.name)}</h1><div class="meta"><span>Loan ${id}</span><span>${esc(d.fund)}</span><span>${esc(d.cat)}</span><span>Period ending 9/30/2026</span></div>${tag('Deal Tracker: name, Loan ID, fund, category')}</div>
+ <section class="dh"><div><div class="k">${esc(d.period)} reporting</div><h1>${esc(d.name)}</h1><div class="meta"><span>Loan ${esc(d.loanId||d.id)}</span><span>${esc(d.fund)}</span><span>${esc(d.category)}</span>${d.periodEnd?`<span>Period ending ${esc(d.periodEnd)}</span>`:''}</div>${tag('Deal Tracker: name, Loan ID, fund, category')}</div>
  <div class="ring" style="--p:${p}"><div><span><b>${k.r+k.v}/${k.n}</b><br>submitted</span></div></div></section>
- <div class="sched">${SCHED.map((x,i)=>`<span class="${i==nowI?'now':''}">${x[0]} · ${x[1]}</span>`).join('')}</div>${tag('Deal Tracker: request and follow-up dates')}
- <div class="list">${a.map(x=>`<div class="item" data-i="${x.i}"><div><h3>${esc(x.t)}${x.s=='r'?'<span class="st r">Received</span>':x.s=='v'?'<span class="st v">Being reviewed</span>':'<span class="st m">Needed</span>'}</h3><p>${esc(x.d)}</p>${tag('Deal Tracker Detail line: wording from the Notification Matrix')}</div>
- <button class="up${x.s=='m'?'':' ghost'}" data-u="${x.i}">${x.s=='m'?'Upload':'Add another file'}</button>${x.f.length?`<div class="files">${x.f.map(n=>`<span>${esc(n)}</span>`).join('')}</div>`:''}</div>`).join('')}</div>
- <div class="drop" id="dz">Something else to send? Drop it here and our team will file it.<br><button class="up ghost" data-u="x">Choose a file</button>${tag('Saved into your loan folder in the Borrower Access Portal library')}</div>
+ ${sc.length?`<div class="sched">${sc.map((x,i)=>`<span class="${i==sc.length-1?'now':''}">${esc(x.label)} · ${esc(x.date)}</span>`).join('')}</div>${tag('Deal Tracker: request and follow-up dates')}`:''}
+ <div class="list">${d.items.map(x0=>({...x0,status:st(d,x0)})).map(x=>`<div class="item" data-i="${esc(x.id)}"><div><h3>${esc(x.title)}${x.status=='received'?'<span class="st r">Received</span>':x.status=='review'?'<span class="st v">Being reviewed</span>':'<span class="st m">Needed</span>'}</h3><p>${esc(x.desc)}</p>${tag('Deal Tracker Detail line')}</div>
+ <button class="up${x.status=='needed'?'':' ghost'}" data-u="${esc(x.id)}">${x.status=='needed'?'Upload':'Add another file'}</button>${x.files&&x.files.length?`<div class="files">${x.files.map(n=>`<span>${esc(n)}</span>`).join('')}</div>`:''}</div>`).join('')}</div>
+ <div class="drop" id="dz">Something else to send? Drop it here and our team will file it.<br><button class="up ghost" data-u="">Choose a file</button>${tag('Flow: Portal - Upload file (saves into your loan folder)')}</div>
  <div class="help"><div><b>Where do files go?</b>Straight into your loan's folder at Peachtree. Only you and our credit team can see them.</div><div><b>What happens next?</b>We check each file and mark it received, usually the same day.</div><div><b>Need a hand?</b>Reply to any of our reporting emails and your credit team will help.</div></div>
  <input type="file" id="fi" multiple hidden>`;
  $('bk').onclick=()=>{S.view='home';draw()};
- let target=null;const fi=$('fi');
+ let target='';const fi=$('fi');
  app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{target=b.dataset.u;fi.value='';fi.click()});
- fi.onchange=()=>fi.files.length&&add(target,[...fi.files]);
- const dz=(el,t)=>{el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drag')});el.addEventListener('dragleave',()=>el.classList.remove('drag'));el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drag');e.dataTransfer.files.length&&add(t,[...e.dataTransfer.files])})};
- app.querySelectorAll('.item').forEach(el=>dz(el,el.dataset.i));dz($('dz'),'x');
+ fi.onchange=()=>fi.files.length&&send(target,[...fi.files]);
+ const dz=(el,t)=>{el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drag')});el.addEventListener('dragleave',()=>el.classList.remove('drag'));el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drag');e.dataTransfer.files.length&&send(t,[...e.dataTransfer.files])})};
+ app.querySelectorAll('.item').forEach(el=>dz(el,el.dataset.i));dz($('dz'),'');
 }
 
-function add(t,files){
- const names=files.map(f=>f.name);
- if(t=='x'){toast(`Uploaded ${names.join(', ')}. Our team will file it.`);return}
- const k=S.deal+':'+t,cur=S.up[k]||{s:null,f:[]},base=DEALS[S.deal].items[t];
- cur.f=cur.f.concat(names);if((cur.s||base[2])!='r')cur.s='v';S.up[k]=cur;draw();
- toast(`Uploaded ${names.join(', ')} for ${base[0]}. We're checking it now.`);
- if(cur.s=='v')setTimeout(()=>{cur.s='r';if(S.view=='deal')draw();toast(`${base[0]} marked received.`)},4500);
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+async function send(itemId,files){
+ const d=S.deals.find(x=>x.id==S.deal),it=d.items.find(x=>x.id==itemId);
+ const big=files.filter(f=>f.size>MAX_MB*1048576);
+ if(big.length)return toast(`${big.map(f=>f.name).join(', ')} is over ${MAX_MB} MB. Please split it or email it to us.`);
+ app.classList.add('busy');
+ try{for(const f of files){toast(`Uploading ${f.name}…`);await call('upload',{token:S.token,dealId:d.id,itemId:itemId||null,itemTitle:it?it.title:'Other',fileName:f.name,contentBase64:await b64(f)})}
+  toast(`Uploaded ${files.map(f=>f.name).join(', ')}${it?' for '+it.title:''}. We're checking it now.`);
+  if(it){UP.add(d.id+':'+it.id);if(LIVE)it.files=(it.files||[]).concat(files.map(f=>f.name))}
+  await load(true);
+ }catch(e){toast(e.message)}finally{app.classList.remove('busy')}
 }
 
-function draw(){who();({login,home,deal})[S.view]();window.claude?.hot?.snapshot?.(()=>S)}
+function draw(){who();({login,home,deal})[S.view]()}
 $('src').onchange=e=>document.body.classList.toggle('src',e.target.checked);
-const start=d=>{if(d&&d.view)S=d;draw()};
-window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+const saved=store.get();
+if(saved&&saved.token){Object.assign(S,saved,{view:'home'});load()}else draw();
 }
 </script>
 </body>
