@@ -189,7 +189,7 @@ const tag=t=>`<span class="tag">${esc(t)}</span>`;
 let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3600)};
 const st=(d,x)=>x.status=='needed'&&UP.has(d.id+':'+x.id)?'review':x.status;
 const cnt=d=>{const a=d.items.map(x=>({status:st(d,x)}));return{n:a.length,r:a.filter(x=>x.status=='received').length,v:a.filter(x=>x.status=='review').length}};
-if(LIVE)$('demobar').querySelector('span').textContent='Peachtree Credit Asset Management · secure borrower portal';
+if(LIVE)$('demobar').remove();
 
 function signOut(){store.set(null);S={view:'login',stage:1,email:'',token:'',name:'',deals:[],deal:null};draw()}
 function who(){
@@ -275,7 +275,7 @@ async function send(itemId,files){
 }
 
 function draw(){who();({login,home,deal})[S.view]()}
-$('src').onchange=e=>document.body.classList.toggle('src',e.target.checked);
+if($('src'))$('src').onchange=e=>document.body.classList.toggle('src',e.target.checked);
 const saved=store.get();
 if(saved&&saved.token){Object.assign(S,saved,{view:'home'});load()}else draw();
 }
